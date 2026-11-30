@@ -1,5 +1,5 @@
 /* RoadGuard Service Worker (sw.js) */
-const CACHE_NAME = "roadguard-cache-v5";
+const CACHE_NAME = "roadguard-cache-v6";
 const ASSETS_TO_CACHE = [
   "/",
   "/style.css",
