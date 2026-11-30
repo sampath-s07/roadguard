@@ -1,5 +1,5 @@
 """
-app.py  –  RoadGuard Flask API  HIGH-LEVEL v3
+app.py  —  RoadGuard Flask API  v4
 Upgrades:
   A) Structured JSON error responses with error codes
   B) Request timing middleware (X-Processing-Time header)
@@ -9,6 +9,8 @@ Upgrades:
   F) Proper logging throughout
   G) File-size validation on all upload endpoints
   H) CORS origin whitelist for production
+  I) Auto Grad-CAM returned with every /predict response
+  J) /api/cnn_info endpoint — CNN architecture for frontend visualization
 """
 
 from flask import Flask, request, jsonify, send_from_directory, session, g
@@ -33,7 +35,7 @@ from backend.auth_db import (
 from backend.analytics import get_dashboard_data
 from backend.geocoder  import reverse_geocode
 
-# ── App setup ─────────────────────────────────────────────────────────────────
+# -- App setup ----------------------------------------------------------------
 app = Flask(__name__, static_folder="../frontend", static_url_path="")
 app.secret_key = os.environ.get("SECRET_KEY", "roadguard_super_secret_v3_2026")
 
@@ -50,7 +52,7 @@ LOCATION_FILE = os.path.join(BASE, "saved_models", "sign_locations.json")
 MAX_IMAGE_MB   = 10
 MAX_VIDEO_MB   = 50
 
-# ── Startup ───────────────────────────────────────────────────────────────────
+# -- Startup ------------------------------------------------------------------
 init_db()
 
 ok_de   = load_model(GERMAN_MODEL)
@@ -60,10 +62,10 @@ ok_yolo = load_yolo(YOLO_ONNX)
 _start_time    = time.time()
 _total_detects = 0
 
-log.info(f"Models → German:{ok_de}  India:{ok_in}  YOLO:{ok_yolo}")
+log.info(f"Models -> German:{ok_de}  India:{ok_in}  YOLO:{ok_yolo}")
 
 
-# ── Middleware: request timing ────────────────────────────────────────────────
+# -- Middleware: request timing -----------------------------------------------
 @app.before_request
 def _before():
     g.t0 = time.time()
@@ -72,11 +74,11 @@ def _before():
 def _after(resp):
     ms = round((time.time() - g.t0) * 1000)
     resp.headers["X-Processing-Time-Ms"] = str(ms)
-    resp.headers["X-RoadGuard-Version"]  = "3.0"
+    resp.headers["X-RoadGuard-Version"]  = "4.0"
     return resp
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
+# -- Helpers ------------------------------------------------------------------
 def _err(msg, code=400, error_code=None):
     body = {"error": msg}
     if error_code:
@@ -112,7 +114,7 @@ def save_location_entry(entry):
     return locs
 
 
-# ── Pages ─────────────────────────────────────────────────────────────────────
+# -- Pages --------------------------------------------------------------------
 @app.route("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
@@ -122,20 +124,20 @@ def gallery():
     return send_from_directory(app.static_folder, "gallery.html")
 
 
-# ── Health & Status ───────────────────────────────────────────────────────────
+# -- Health & Status ----------------------------------------------------------
 @app.route("/status")
 @app.route("/api/health")
 def health():
     return jsonify({
         "status":   "ok",
-        "version":  "3.0",
+        "version":  "4.0",
         "uptime_s": round(time.time() - _start_time),
         "models": {
             "german": {"loaded": ok_de,   "classes": 43},
             "india":  {"loaded": ok_in,   "classes": 58},
             "yolo":   {"loaded": ok_yolo, "type": "YOLOv8n ONNX"}
         },
-        "features": ["gradcam", "tta", "clahe", "gps", "video", "pwa", "auth"]
+        "features": ["gradcam_auto", "tta", "clahe", "gps", "video", "pwa", "auth", "cnn_info"]
     })
 
 @app.route("/api/stats")
@@ -148,7 +150,7 @@ def api_stats():
     })
 
 
-# ── Auth ──────────────────────────────────────────────────────────────────────
+# -- Auth ---------------------------------------------------------------------
 @app.route("/api/auth/register", methods=["POST"])
 def auth_register():
     data = request.get_json(silent=True) or request.form.to_dict()
@@ -193,7 +195,7 @@ def auth_history():
     return jsonify({"history": get_user_history(session["user_id"])})
 
 
-# ── Predict ───────────────────────────────────────────────────────────────────
+# -- Predict ------------------------------------------------------------------
 @app.route("/predict", methods=["POST"])
 def predict():
     global _total_detects
@@ -207,7 +209,7 @@ def predict():
 
     results = run_prediction(data, dataset=dataset)
     if results is None:
-        return _err("Could not process image — check model is loaded", 500, "PREDICT_FAILED")
+        return _err("Could not process image - check model is loaded", 500, "PREDICT_FAILED")
 
     top = results[0]
     _total_detects += 1
@@ -239,10 +241,17 @@ def predict():
         except Exception as e:
             log.warning(f"Geotag save error: {e}")
 
-    return jsonify({"top": results, "dataset": dataset})
+    # Auto Grad-CAM — always generate and return with result
+    gradcam_b64 = None
+    try:
+        gradcam_b64 = run_gradcam(data, dataset=dataset)
+    except Exception as e:
+        log.warning(f"Grad-CAM failed (non-fatal): {e}")
+
+    return jsonify({"top": results, "dataset": dataset, "gradcam": gradcam_b64})
 
 
-# ── Detect (YOLOv8) ───────────────────────────────────────────────────────────
+# -- Detect (YOLOv8) ----------------------------------------------------------
 @app.route("/detect", methods=["POST"])
 def detect():
     if not ok_yolo:
@@ -267,7 +276,7 @@ def detect():
     })
 
 
-# ── Video ─────────────────────────────────────────────────────────────────────
+# -- Video --------------------------------------------------------------------
 @app.route("/process_video", methods=["POST"])
 def process_video_route():
     data, err = _check_file("file", MAX_VIDEO_MB)
@@ -279,12 +288,12 @@ def process_video_route():
     if "error" in result:
         return jsonify(result), 500
 
-    log.info(f"[video/{dataset}] {result['sampled']} frames → "
+    log.info(f"[video/{dataset}] {result['sampled']} frames -> "
              f"{result['unique_signs']} unique signs  ({result['processing_ms']}ms)")
     return jsonify(result)
 
 
-# ── Batch predict ─────────────────────────────────────────────────────────────
+# -- Batch predict ------------------------------------------------------------
 @app.route("/predict_batch", methods=["POST"])
 def predict_batch():
     files = request.files.getlist("files")
@@ -314,7 +323,7 @@ def predict_batch():
     return jsonify({"results": output, "count": len(output), "dataset": dataset})
 
 
-# ── Grad-CAM ──────────────────────────────────────────────────────────────────
+# -- Grad-CAM (manual endpoint, kept for backward compat) ---------------------
 @app.route("/gradcam", methods=["POST"])
 def gradcam():
     data, err = _check_file("file", MAX_IMAGE_MB)
@@ -327,7 +336,7 @@ def gradcam():
     return jsonify({"image": b64})
 
 
-# ── GPS / Map API ─────────────────────────────────────────────────────────────
+# -- GPS / Map API ------------------------------------------------------------
 @app.route("/api/locations", methods=["GET"])
 def get_all_locations():
     return jsonify(get_locations())
@@ -371,16 +380,16 @@ def export_geojson():
     return jsonify({"type": "FeatureCollection", "features": features})
 
 
-# ── Analytics Dashboard ───────────────────────────────────────────────────────
+# -- Analytics Dashboard ------------------------------------------------------
 @app.route("/api/analytics")
 def api_analytics():
     days    = int(request.args.get("days", 30))
-    user_id = session.get("user_id")   # None → global analytics
+    user_id = session.get("user_id")   # None -> global analytics
     data    = get_dashboard_data(user_id=user_id, days=days)
     return jsonify(data)
 
 
-# ── Model Comparison ──────────────────────────────────────────────────────────
+# -- Model Comparison ---------------------------------------------------------
 @app.route("/compare", methods=["POST"])
 def compare_models():
     """Run same image through both German and Indian models, return side-by-side."""
@@ -395,7 +404,7 @@ def compare_models():
     })
 
 
-# ── Reverse Geocoding ─────────────────────────────────────────────────────────
+# -- Reverse Geocoding --------------------------------------------------------
 @app.route("/api/geocode")
 def api_geocode():
     try:
@@ -407,13 +416,9 @@ def api_geocode():
     return jsonify(result)
 
 
-# ── Speed Limit Check ─────────────────────────────────────────────────────────
+# -- Speed Limit Check --------------------------------------------------------
 @app.route("/api/speedcheck", methods=["POST"])
 def speed_check():
-    """
-    Given a detected sign label and current GPS speed,
-    return whether the driver is over the limit.
-    """
     data        = request.get_json(silent=True) or {}
     label       = data.get("label", "").lower()
     current_spd = float(data.get("speed_kmh", 0))
@@ -435,17 +440,13 @@ def speed_check():
         "current_kmh":  current_spd,
         "over_limit":   over,
         "excess_kmh":   round(current_spd - limit, 1) if over else 0,
-        "alert":        f"⚠️ Speed limit {limit} km/h! You're doing {current_spd:.0f} km/h" if over else "✅ Within speed limit"
+        "alert":        f"Speed limit {limit} km/h! Doing {current_spd:.0f} km/h" if over else "Within speed limit"
     })
 
 
-# ── Live Webcam Frame Predict (high-speed endpoint) ───────────────────────────
+# -- Live Webcam Frame Predict ------------------------------------------------
 @app.route("/predict_live", methods=["POST"])
 def predict_live():
-    """
-    Lightweight endpoint for real-time webcam predictions.
-    Returns only top-1 result (fastest response).
-    """
     global _total_detects
     data, err = _check_file("file", 2)   # 2MB max per frame
     if err:
@@ -454,7 +455,7 @@ def predict_live():
     dataset = request.form.get("dataset", "german")
     results = run_prediction(data, dataset=dataset)
     if not results:
-        return jsonify({"label": "—", "confidence": 0, "description": ""})
+        return jsonify({"label": "-", "confidence": 0, "description": ""})
 
     top = results[0]
     _total_detects += 1
@@ -468,7 +469,50 @@ def predict_live():
     })
 
 
-# ── Run ───────────────────────────────────────────────────────────────────────
+# -- CNN Architecture Info ----------------------------------------------------
+@app.route("/api/cnn_info")
+def cnn_info():
+    """Return CNN layer architecture for frontend visualization panel."""
+    layers = [
+        {"name": "Input",        "type": "input",   "shape": "32x32x3",  "params": 0,
+         "desc": "Raw pixel RGB values — image resized to 32x32"},
+        {"name": "Conv2D-1",     "type": "conv",    "shape": "32x32x32", "params": 896,
+         "desc": "32 filters, 3x3 kernel, ReLU — detects edges & colors"},
+        {"name": "Conv2D-2",     "type": "conv",    "shape": "32x32x32", "params": 9248,
+         "desc": "32 filters, 3x3 kernel, ReLU — refines local features"},
+        {"name": "MaxPool+Drop", "type": "pool",    "shape": "16x16x32", "params": 0,
+         "desc": "2x2 MaxPool halves spatial size + 20% Dropout"},
+        {"name": "Conv2D-3",     "type": "conv",    "shape": "16x16x64", "params": 18496,
+         "desc": "64 filters, 3x3 kernel, ReLU — detects shapes & curves"},
+        {"name": "Conv2D-4",     "type": "conv",    "shape": "16x16x64", "params": 36928,
+         "desc": "64 filters, 3x3 kernel, ReLU — complex pattern combinations"},
+        {"name": "MaxPool+Drop", "type": "pool",    "shape": "8x8x64",   "params": 0,
+         "desc": "2x2 MaxPool + 30% Dropout — prevents overfitting"},
+        {"name": "Conv2D-5",     "type": "conv",    "shape": "8x8x128",  "params": 73856,
+         "desc": "128 filters, 3x3 kernel, ReLU — high-level sign features"},
+        {"name": "MaxPool+Drop", "type": "pool",    "shape": "4x4x128",  "params": 0,
+         "desc": "2x2 MaxPool + 40% Dropout — final spatial compression"},
+        {"name": "Flatten",      "type": "flatten", "shape": "2048",     "params": 0,
+         "desc": "Unrolls 4x4x128 feature maps into a 2048-element vector"},
+        {"name": "Dense-256",    "type": "dense",   "shape": "256",      "params": 524544,
+         "desc": "Fully connected layer — combines all features + 50% Dropout"},
+        {"name": "Softmax-43",   "type": "output",  "shape": "43",       "params": 11051,
+         "desc": "Softmax output — probability for each of 43 GTSRB sign classes"},
+    ]
+    return jsonify({
+        "model":        "Custom CNN (German GTSRB)",
+        "total_params": 675019,
+        "trainable":    675019,
+        "accuracy":     97.71,
+        "input_size":   "32x32x3",
+        "optimizer":    "Adam (lr=0.001)",
+        "loss":         "Categorical Crossentropy",
+        "dataset":      "GTSRB — 51,839 images, 43 classes",
+        "layers":       layers
+    })
+
+
+# -- Run ----------------------------------------------------------------------
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     app.run(debug=False, host="0.0.0.0", port=port)

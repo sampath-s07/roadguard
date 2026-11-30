@@ -326,6 +326,25 @@ analyzeBtn.addEventListener("click", async () => {
         playDangerBeep();
         showToast("⚠️ Warning sign detected!", "warning");
     }
+
+    // Auto Grad-CAM — show immediately from predict response
+    if (result.gradcam) {
+        gradcamImg.src = "data:image/png;base64," + result.gradcam;
+        show(gradcamWrap);
+        if (gradcamBtn) {
+            gradcamBtn.textContent = "🔥 Heatmap (Auto-generated)";
+            gradcamBtn.disabled = true;
+        }
+    } else {
+        // TF not available on this runtime — show button for manual
+        if (gradcamBtn) {
+            gradcamBtn.textContent = "🔥 Show Grad-CAM Heatmap";
+            gradcamBtn.disabled = false;
+        }
+    }
+
+    // Load CNN architecture panel
+    loadCNNPanel();
 });
 
 /* Grad-CAM */
@@ -1137,6 +1156,86 @@ async function loadCloudHistory() {
 /* ═══════════════════════════════════════════════
    PWA & MOBILE APP INSTALLATION CONTROLLER
    ═══════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════════
+   CNN ARCHITECTURE PANEL
+   ═══════════════════════════════════════════════════════════════════ */
+let _cnnInfoCache = null;
+
+async function loadCNNPanel() {
+    const panel = document.getElementById("cnnPanel");
+    if (!panel) return;
+    show(panel);
+
+    if (_cnnInfoCache) {
+        renderCNNPanel(_cnnInfoCache);
+        return;
+    }
+
+    panel.innerHTML = `<div style="text-align:center;padding:16px;opacity:0.6;">
+        <div class="spinner" style="margin:0 auto 8px;"></div>Loading CNN architecture…</div>`;
+
+    try {
+        const res  = await fetch(BACKEND + "/api/cnn_info");
+        const info = await res.json();
+        _cnnInfoCache = info;
+        renderCNNPanel(info);
+    } catch (e) {
+        panel.innerHTML = `<p style="opacity:0.5;font-size:0.8rem;padding:12px;">CNN info unavailable (server offline?)</p>`;
+    }
+}
+
+function renderCNNPanel(info) {
+    const panel = document.getElementById("cnnPanel");
+    if (!panel) return;
+
+    const typeColors = {
+        input:   "#6366f1",
+        conv:    "#f97316",
+        pool:    "#10b981",
+        flatten: "#8b5cf6",
+        dense:   "#3b82f6",
+        output:  "#ef4444"
+    };
+    const typeIcons = {
+        input:   "📥",
+        conv:    "🔲",
+        pool:    "⬇️",
+        flatten: "📐",
+        dense:   "🧠",
+        output:  "🎯"
+    };
+
+    const layersHTML = info.layers.map((l, i) => {
+        const color = typeColors[l.type] || "#64748b";
+        const icon  = typeIcons[l.type]  || "●";
+        const pct   = l.params > 0 ? Math.round((l.params / info.total_params) * 100) : 0;
+        return `
+        <div class="cnn-layer" style="border-left:3px solid ${color};">
+            <div class="cnn-layer-header">
+                <span class="cnn-layer-icon">${icon}</span>
+                <strong class="cnn-layer-name">${l.name}</strong>
+                <span class="cnn-layer-shape" style="color:${color};">${l.shape}</span>
+                <span class="cnn-layer-params">${l.params > 0 ? l.params.toLocaleString() + " params" : "—"}</span>
+            </div>
+            <p class="cnn-layer-desc">${l.desc}</p>
+            ${pct > 0 ? `<div class="cnn-param-bar"><div style="width:${Math.max(pct,2)}%;background:${color};"></div></div>` : ""}
+        </div>`;
+    }).join('<div class="cnn-arrow">▼</div>');
+
+    panel.innerHTML = `
+    <div class="cnn-panel-header">
+        <h4>🧠 CNN Architecture — ${info.model}</h4>
+        <div class="cnn-stats">
+            <span>📊 ${info.total_params.toLocaleString()} parameters</span>
+            <span>🎯 ${info.accuracy}% accuracy</span>
+            <span>📐 Input: ${info.input_size}</span>
+            <span>⚙️ ${info.optimizer}</span>
+        </div>
+    </div>
+    <div class="cnn-layers-wrap">${layersHTML}</div>
+    <p class="cnn-dataset-note">📦 Trained on: ${info.dataset || "GTSRB — 51,839 images, 43 classes"}</p>`;
+}
+
 if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
         navigator.serviceWorker.register("/sw.js")

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en" data-theme="light">
 
 <head>
@@ -194,10 +194,14 @@
                     <div class="gradcam-section">
                         <button class="btn-gradcam" id="gradcamBtn">🔥 Show Heatmap (Grad-CAM)</button>
                         <div class="gradcam-wrap hidden" id="gradcamWrap">
+                            <div class="gradcam-label">🔥 Grad-CAM Heatmap — What the CNN focused on</div>
                             <img id="gradcamImg" src="" alt="Grad-CAM" />
-                            <p class="gradcam-note">🔴 Hot areas = model's focus region</p>
+                            <p class="gradcam-note">🔴 Red/hot = pixels that influenced the prediction most</p>
                         </div>
                     </div>
+
+                    <!-- CNN Architecture Panel — auto-loads after first prediction -->
+                    <div class="cnn-panel hidden" id="cnnPanel"></div>
 
                     <button class="btn-secondary" id="resetBtn">↩ Try Another</button>
                 </div>

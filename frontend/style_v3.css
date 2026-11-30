@@ -226,3 +226,144 @@
 .compare-pred-info { flex: 1; }
 .compare-pred-info strong { font-size: 0.88rem; }
 .compare-pred-info small { opacity: 0.65; font-size: 0.78rem; }
+
+
+/* ═══════════════════════════════════════════════════════════
+   GRAD-CAM AUTO SECTION
+   ═══════════════════════════════════════════════════════════ */
+.gradcam-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 8px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+.gradcam-wrap {
+    margin-top: 12px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid rgba(239,68,68,0.3);
+    background: var(--card-bg);
+}
+.gradcam-wrap img {
+    width: 100%;
+    display: block;
+    border-radius: 10px 10px 0 0;
+}
+.gradcam-note {
+    font-size: 0.75rem;
+    text-align: center;
+    padding: 6px 10px;
+    opacity: 0.7;
+    margin: 0;
+    background: rgba(239,68,68,0.08);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CNN ARCHITECTURE PANEL
+   ═══════════════════════════════════════════════════════════ */
+.cnn-panel {
+    margin-top: 20px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    overflow: hidden;
+}
+.cnn-panel-header h4 {
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.cnn-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.cnn-stats span {
+    background: rgba(99,102,241,0.12);
+    color: #6366f1;
+    border-radius: 20px;
+    padding: 3px 10px;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+.cnn-layers-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+.cnn-layer {
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 2px 0;
+    transition: transform 0.15s;
+}
+.cnn-layer:hover {
+    transform: translateX(4px);
+}
+.cnn-layer-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.cnn-layer-icon { font-size: 1rem; flex-shrink: 0; }
+.cnn-layer-name {
+    font-size: 0.82rem;
+    color: var(--text);
+    min-width: 110px;
+}
+.cnn-layer-shape {
+    font-family: monospace;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background: rgba(0,0,0,0.08);
+    padding: 1px 7px;
+    border-radius: 4px;
+}
+.cnn-layer-params {
+    font-size: 0.72rem;
+    opacity: 0.55;
+    margin-left: auto;
+}
+.cnn-layer-desc {
+    font-size: 0.72rem;
+    opacity: 0.65;
+    margin: 4px 0 0;
+    padding-left: 28px;
+}
+.cnn-param-bar {
+    height: 3px;
+    background: rgba(0,0,0,0.08);
+    border-radius: 2px;
+    margin-top: 5px;
+    overflow: hidden;
+}
+.cnn-param-bar div {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.6s ease;
+}
+.cnn-arrow {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.65rem;
+    line-height: 1;
+    padding: 1px 0;
+    opacity: 0.4;
+}
+.cnn-dataset-note {
+    margin: 14px 0 0;
+    font-size: 0.72rem;
+    opacity: 0.6;
+    text-align: center;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
